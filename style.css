@@ -278,12 +278,10 @@ ol {
 }
 /* Marca: um traço de marca-texto inclinado */
 .brand-mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--accent);
-  transform: rotate(-8deg);
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.08);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
   flex-shrink: 0;
 }
 .brand-name {
