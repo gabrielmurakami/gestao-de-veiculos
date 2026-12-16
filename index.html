@@ -721,6 +721,7 @@
               <div class="fuel-history">
                 <div class="section-header">
                   <h2>Histórico</h2>
+                  <p class="section-header__meta" id="fuelWorkSummary" aria-live="polite"></p>
                 </div>
                 <div id="fuelHistoryList">
                   <div class="empty-state empty-state--sm" id="fuelHistEmpty">
@@ -734,7 +735,10 @@
           <!-- ─── SCREEN: MANUTENÇÃO ────────────────── -->
           <section class="screen" id="screen-maintenance">
             <div class="section-header section-header--top">
-              <h2>Agenda</h2>
+              <div class="section-header__title">
+                <h2>Agenda</h2>
+                <p class="section-header__meta" id="maintWorkSummary" aria-live="polite"></p>
+              </div>
               <button class="btn btn--primary btn--sm" id="btnShowMaintForm">
                 + Agendar
               </button>

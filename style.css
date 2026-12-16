@@ -468,6 +468,15 @@ ol {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
+.section-header__meta {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  text-align: right;
+}
+.section-header__title .section-header__meta {
+  margin-top: 2px;
+  text-align: left;
+}
 
 /* Folha: o contêiner padrão (fio fino + sombra suave) */
 .form-card,
@@ -1279,22 +1288,34 @@ ol {
   color: var(--text-secondary);
 }
 .fuel-history-item__station {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
-.fuel-history-item__kml {
-  font-size: 1.0625rem;
+/* Coluna de números: o valor pago (o que vai para o reembolso) e o consumo do trecho */
+.fuel-history-item__figs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.fuel-history-item__total {
+  font-size: 1rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text-primary);
-  text-align: right;
-  flex-shrink: 0;
+  white-space: nowrap;
 }
-.fuel-history-item__kml span {
-  display: block;
-  font-size: 0.6875rem;
-  font-weight: 500;
+.fuel-history-item__kml {
+  font-size: 0.8125rem;
   color: var(--text-muted);
+  white-space: nowrap;
+}
+/* Abastecimento de trabalho: o valor ganha o azul (é o que vai ser reembolsado) */
+.fuel-history-item.is-work .fuel-history-item__total {
+  color: var(--accent);
 }
 
 /* Manutenções */
@@ -1364,6 +1385,44 @@ ol {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+/* Feita: o valor pago e a data, na mesma coluna de números do abastecimento */
+.maint-list-item__figs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.maint-list-item__cost {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.maint-list-item__done {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.maint-list-item.is-work .maint-list-item__cost {
+  color: var(--accent);
+}
+.row-tags .work-toggle {
+  white-space: nowrap;
+}
+/* Celular: o valor desce para uma linha própria, sob a caixinha, e não espreme o texto */
+@media (max-width: 768px) {
+  .maint-list-item__figs {
+    order: 1;
+    flex: 1 0 100%;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 8px;
+  }
 }
 
 /* ══════════════════════════════════════════════════
@@ -1712,7 +1771,12 @@ ol {
     padding-right: 10px;
   }
   .fuel-history-item {
-    padding: 14px 10px 14px 14px;
+    gap: 10px;
+    padding: 14px 6px 14px 16px;
+  }
+  /* No celular o ícone de bomba só roubava largura do posto e dos números */
+  .fuel-history-item__icon {
+    display: none;
   }
   .toast-container {
     left: 12px;
@@ -2057,22 +2121,89 @@ textarea[aria-invalid="true"]:focus {
   width: 100%;
   margin-bottom: 16px;
 }
-/* Etiqueta "Trabalho" nas linhas de veículo pessoal (liga/desliga) */
+/* Marca "Trabalho" em cada linha (abastecimento e manutenção): caixinha de marcar.
+   Ligada = entra no relatório de reembolso. */
 .row-tags {
   margin-top: 8px;
 }
-.work-toggle {
+.row-tags .work-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+.row-tags .work-toggle:active {
+  transform: scale(0.96);
+}
+.work-toggle__box {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--text-muted);
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+.work-toggle__box .i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+.row-tags .work-toggle[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+.work-toggle[aria-pressed="true"] .work-toggle__box {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #fff;
+}
+.work-toggle[aria-pressed="true"] .work-toggle__box .i {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .row-tags .work-toggle:hover {
+    color: var(--text-primary);
+    border-color: rgba(236, 235, 228, 0.28);
+  }
+  .row-tags .work-toggle:hover .work-toggle__box {
+    border-color: var(--text-secondary);
+  }
+}
+/* Chave do veículo inteiro (cartão na Garagem) */
+.car-work-toggle {
   min-height: 28px;
   padding: 0 10px;
   font-size: 0.75rem;
   color: var(--text-secondary);
 }
-.work-toggle[aria-pressed="true"] {
+.car-work-toggle[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-line);
   color: var(--accent);
 }
-.work-toggle[aria-pressed="false"]::before {
+.car-work-toggle[aria-pressed="false"]::before {
   content: "+ ";
 }
 /* Chegou do Relatório procurando esta chave: um pulso curto chama o olho (2 vezes) */
@@ -2090,7 +2221,10 @@ textarea[aria-invalid="true"]:focus {
   }
 }
 @media (max-width: 768px) {
-  .work-toggle {
+  .row-tags .work-toggle {
+    min-height: 40px; /* alvo de polegar */
+  }
+  .car-work-toggle {
     min-height: 36px;
   }
 }

@@ -6,7 +6,7 @@
 O dono do app (modo Operate) usa às vezes o **carro pessoal** a trabalho (uma viagem, uma visita) e quer que **aquele** abastecimento ou aquela manutenção entrem no relatório de reembolso, sem transformar o carro inteiro em "Trabalho".
 
 ## 2. Regra de negócio
-- **Veículo "Trabalho":** tudo entra no relatório, como hoje. Nada para marcar.
+- **Veículo "Trabalho":** tudo entra no relatório por padrão, mas cada despesa pode ser **desmarcada** (campo `personal: true`) quando foi pessoal. Com algum abastecimento pessoal no período, os km não são calculados. (Revisado em 15/12/2026, a pedido do usuário.)
 - **Veículo "Pessoal":** cada abastecimento e cada manutenção tem uma marca opcional **"Despesa de trabalho"**. Só os marcados entram no relatório.
 - A marca pode ser posta na hora de registrar **e depois** (retroativa), porque muita gente lembra no fim do mês.
 

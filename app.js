@@ -1420,8 +1420,8 @@ function renderFuelScreen() {
     : "Ex.: 48500";
 
   // "Repetir": um toque preenche o posto e o preço do último abastecimento
-  // "Despesa de trabalho" só faz sentido em veículo pessoal (no de trabalho, tudo conta)
-  document.getElementById("fuelWorkField").hidden = car.usage === "trabalho";
+  // "Despesa de trabalho": já marcada no veículo de trabalho, desmarcada no pessoal
+  setWorkField("fuel", car);
   const quick = document.getElementById("fuelQuick");
   const chips = [];
   if (lastFuel && lastFuel.station) {
@@ -1446,8 +1446,16 @@ document.getElementById("fuelQuick").addEventListener("click", (e) => {
 });
 
 /* Etiqueta que liga/desliga a marca "Trabalho" de um registro de veículo pessoal */
-function workToggle(kind, rec) {
-  return `<button type="button" class="chip-btn work-toggle" data-action="togglework-${kind}" data-id="${esc(rec.id)}" aria-pressed="${rec.work ? "true" : "false"}" title="Incluir no relatório de reembolso">Trabalho</button>`;
+/* Um registro é "de trabalho"?
+   Veículo de trabalho: tudo conta, menos o que foi desmarcado (personal: true).
+   Veículo pessoal: só o que foi marcado (work: true). */
+function isWorkRec(rec, car) {
+  return car && car.usage === "trabalho" ? rec.personal !== true : rec.work === true;
+}
+
+function workToggle(kind, rec, car) {
+  const on = isWorkRec(rec, car);
+  return `<button type="button" class="work-toggle" data-action="togglework-${kind}" data-id="${esc(rec.id)}" aria-pressed="${on}" title="${on ? "Entra no relatório de reembolso. Toque para tirar." : "Toque para incluir no relatório de reembolso."}"><span class="work-toggle__box" aria-hidden="true">${icon("check")}</span>Trabalho</button>`;
 }
 
 function renderFuelHistory(carId, fuels) {
@@ -1464,7 +1472,8 @@ function renderFuelHistory(carId, fuels) {
 
   const allSorted = [...fuels].sort((a, b) => a.odometer - b.odometer);
 
-  const personalCar = (DB.getCars().find((c) => c.id === carId) || {}).usage !== "trabalho";
+  const car = DB.getCars().find((c) => c.id === carId);
+  renderFuelWorkSummary(car, sorted);
   const frag = document.createDocumentFragment();
   sorted.forEach((f) => {
     const ascIdx = allSorted.findIndex((x) => x.id === f.id);
@@ -1472,29 +1481,44 @@ function renderFuelHistory(carId, fuels) {
     const kml = calcKml(prev, f);
 
     const item = document.createElement("div");
-    item.className = "fuel-history-item";
+    item.className = `fuel-history-item${isWorkRec(f, car) ? " is-work" : ""}`;
     item.dataset.id = f.id;
+    // Linha de livro-caixa: quando e onde · quanto e a que preço · valor pago à direita
     item.innerHTML = `
       <div class="fuel-history-item__icon">${icon("fuel")}</div>
       <div class="fuel-history-item__info">
         <div class="fuel-history-item__main">
-          <span class="nowrap">${fmt(f.liters, 1)} L — ${fmtDate(f.date)}</span>
-          ${f.station ? `<small class="fuel-history-item__station"> · <span class="nowrap">${esc(f.station)}</span></small>` : ""}
+          <span class="nowrap">${fmtDate(f.date)}</span>${f.station ? `<span class="fuel-history-item__station"> · ${esc(f.station)}</span>` : ""}
         </div>
         <div class="fuel-history-item__sub">
-          <span class="nowrap">${f.odometer.toLocaleString("pt-BR")} km</span>
-          ${f.price ? ` · <span class="nowrap">${fmtMoney(f.price)}/L</span> · <span class="nowrap">Total: ${fmtMoney(f.liters * f.price)}</span>` : ""}
+          <span class="nowrap">${fmt(f.liters, 1)} L</span>${f.price ? ` · <span class="nowrap">${fmtMoney(f.price)}/L</span>` : ""} · <span class="nowrap">${f.odometer.toLocaleString("pt-BR")} km</span>
         </div>
-        ${personalCar ? `<div class="row-tags">${workToggle("fuel", f)}</div>` : ""}
+        <div class="row-tags">${workToggle("fuel", f, car)}</div>
       </div>
-      <div class="fuel-history-item__kml">
-        ${kml !== null ? `${fmt(kml)} <span>km/l</span>` : "<span>—</span>"}
+      <div class="fuel-history-item__figs">
+        <span class="fuel-history-item__total">${f.price ? fmtMoney(f.liters * f.price) : "—"}</span>
+        <span class="fuel-history-item__kml">${kml !== null ? `${fmt(kml)} km/l` : "sem km/l"}</span>
       </div>
       <button class="icon-btn icon-btn--danger" data-action="deletefuel" data-id="${esc(f.id)}" title="Excluir" aria-label="Excluir">${icon("trash")}</button>
     `;
     frag.appendChild(item);
   });
   list.replaceChildren(emptyEl, frag);
+}
+
+// Resumo no cabeçalho do histórico: quanto do que está na lista vai para o reembolso
+function renderFuelWorkSummary(car, fuels) {
+  const el = document.getElementById("fuelWorkSummary");
+  if (!el) return;
+  const work = fuels.filter((f) => isWorkRec(f, car));
+  if (!fuels.length) {
+    el.textContent = "";
+    return;
+  }
+  const total = work.reduce((s, f) => s + (f.price > 0 ? f.liters * f.price : 0), 0);
+  el.textContent = work.length
+    ? `Trabalho: ${work.length} de ${fuels.length} · ${fmtMoney(total)}`
+    : "Nenhum marcado como trabalho";
 }
 
 // Live calculation preview
@@ -1617,7 +1641,7 @@ document.getElementById("btnSaveFuel").addEventListener("click", () => {
     liters,
     price,
     station,
-    work: car.usage !== "trabalho" && document.getElementById("fuelWork").checked,
+    ...workFields("fuel", car),
     createdAt: Date.now(),
   });
   DB.saveFuels(fuels);
@@ -1638,7 +1662,7 @@ document.getElementById("btnSaveFuel").addEventListener("click", () => {
 });
 
 document.getElementById("btnClearFuel").addEventListener("click", () => {
-  document.getElementById("fuelWork").checked = false;
+  setWorkField("fuel", getSelectedCar());
   ["fuelDate", "fuelOdo", "fuelLiters", "fuelPrice", "fuelTotal", "fuelStation"].forEach(
     (id) => {
       const el = document.getElementById(id);
@@ -1651,17 +1675,37 @@ document.getElementById("btnClearFuel").addEventListener("click", () => {
   document.getElementById("calcPreview").style.display = "none";
 });
 
+// Caixa "Despesa de trabalho" dos formulários: o padrão segue o veículo
+function setWorkField(kind, car) {
+  const field = document.getElementById(`${kind}WorkField`);
+  const box = document.getElementById(`${kind}Work`);
+  const isWorkCar = !!car && car.usage === "trabalho";
+  field.hidden = !car;
+  box.checked = isWorkCar;
+  field.querySelector(".field-hint").textContent = isWorkCar
+    ? "Veículo de trabalho: desmarque se esta despesa foi pessoal."
+    : "Entra no relatório de reembolso, mesmo neste carro pessoal.";
+}
+// Campos de trabalho de um registro novo, a partir da caixa do formulário
+function workFields(kind, car) {
+  const on = document.getElementById(`${kind}Work`).checked;
+  return car.usage === "trabalho" ? { work: false, personal: !on } : { work: on, personal: false };
+}
+
 // Liga/desliga "Trabalho" num registro (retroativo: dá para marcar no fim do mês)
 function toggleWork(kind, id) {
   const isFuel = kind === "fuel";
   const list = isFuel ? DB.getFuels() : DB.getMaints();
   const rec = list.find((r) => r.id === id);
   if (!rec) return;
-  rec.work = !rec.work;
+  const car = DB.getCars().find((c) => c.id === rec.carId);
+  const nowWork = !isWorkRec(rec, car);
+  if (car && car.usage === "trabalho") rec.personal = !nowWork;
+  else rec.work = nowWork;
   isFuel ? DB.saveFuels(list) : DB.saveMaints(list);
   markDirty("report");
   isFuel ? renderFuelScreen() : renderMaintScreen();
-  showToast(rec.work ? "Incluído no relatório de reembolso." : "Fora do relatório de reembolso.", "info");
+  showToast(nowWork ? "Incluído no relatório de reembolso." : "Fora do relatório de reembolso.", "info");
 }
 
 // Delete fuel (delegated)
@@ -1708,14 +1752,13 @@ function renderMaintScreen() {
   emptyEl.style.display = "none";
 
   const usage = carUsage(car, DB.getFuelsForCar(car.id));
-  const personalCar = car.usage !== "trabalho";
-
+  renderMaintWorkSummary(car, maints);
   const frag = document.createDocumentFragment();
   maints.forEach((m) => {
     const { level, label: statusLabel, kmStatus } = maintStatus(m, usage);
 
     const item = document.createElement("div");
-    item.className = `maint-list-item maint-list-item--${level}${m.resolved ? " is-done" : ""}`;
+    item.className = `maint-list-item maint-list-item--${level}${m.resolved ? " is-done" : ""}${isWorkRec(m, car) ? " is-work" : ""}`;
     item.dataset.id = m.id;
     item.innerHTML = `
       <div class="maint-list-item__stripe"></div>
@@ -1724,11 +1767,19 @@ function renderMaintScreen() {
         <div class="maint-list-item__meta">
           ${icon("calendar")} ${fmtDate(m.date)}
           ${m.km ? ` · ${icon("gauge")} ${parseInt(m.km).toLocaleString("pt-BR")} km${kmStatus && !kmStatus.overdue ? ` · ${kmStatus.text}` : ""}` : ""}
-          · <span class="maint-status">${esc(statusLabel)}</span>
+          · <span class="maint-status">${esc(m.resolved ? "Concluída" : statusLabel)}</span>
           ${m.notes ? `<br><small class="maint-list-item__notes">${esc(m.notes)}</small>` : ""}
         </div>
-        ${personalCar ? `<div class="row-tags">${workToggle("maint", m)}</div>` : ""}
+        <div class="row-tags">${workToggle("maint", m, car)}</div>
       </div>
+      ${
+        m.resolved
+          ? `<div class="maint-list-item__figs">
+        <span class="maint-list-item__cost">${m.cost !== null && m.cost !== undefined ? fmtMoney(m.cost) : "sem valor"}</span>
+        ${m.doneDate ? `<span class="maint-list-item__done">em ${fmtDate(m.doneDate)}</span>` : ""}
+      </div>`
+          : ""
+      }
       <div class="maint-list-item__actions">
         ${
           !m.resolved
@@ -1742,6 +1793,20 @@ function renderMaintScreen() {
   });
   list.replaceChildren(emptyEl, frag);
   renderMaintSummary(maints, usage);
+}
+
+// Resumo sob "Agenda": quantas são de trabalho e quanto já foi gasto nelas
+function renderMaintWorkSummary(car, maints) {
+  const el = document.getElementById("maintWorkSummary");
+  const work = maints.filter((m) => isWorkRec(m, car));
+  if (!maints.length) {
+    el.textContent = "";
+    return;
+  }
+  const spent = work.reduce((t, m) => t + (m.resolved && m.cost > 0 ? m.cost : 0), 0);
+  el.textContent = work.length
+    ? `Trabalho: ${work.length} de ${maints.length}` + (spent > 0 ? ` · ${fmtMoney(spent)} gastos` : "")
+    : "Nenhuma marcada como trabalho";
 }
 
 /* Resumo ao lado da agenda (telas largas): quantas em cada estado + gasto do mês */
@@ -1776,7 +1841,7 @@ document.getElementById("btnShowMaintForm").addEventListener("click", () => {
     return;
   }
   document.getElementById("maintFormCard").style.display = "block";
-  document.getElementById("maintWorkField").hidden = car.usage === "trabalho";
+  setWorkField("maint", car);
   document.getElementById("maintDate").value =
     document.getElementById("maintDate").value || today();
   document
@@ -1843,7 +1908,7 @@ document.getElementById("btnSaveMaint").addEventListener("click", () => {
     type,
     date,
     km: kmField.value || null,
-    work: car.usage !== "trabalho" && document.getElementById("maintWork").checked,
+    ...workFields("maint", car),
     notes,
     resolved: false,
     createdAt: Date.now(),
@@ -2772,9 +2837,9 @@ function monthRange(year, monthIndex) {
  */
 function collectReport(car, fuels, maints, from, to) {
   const inRange = (d) => !!d && d >= from && d <= to;
-  // Veículo de trabalho: tudo conta. Pessoal: só o que foi marcado como "Trabalho".
-  const allWork = car.usage === "trabalho";
-  const counts = (r) => allWork || r.work === true;
+  // Veículo de trabalho: tudo conta, menos o desmarcado. Pessoal: só o marcado.
+  const workCar = car.usage === "trabalho";
+  const counts = (r) => isWorkRec(r, car);
   const allCarFuels = fuels.filter((f) => f.carId === car.id);
   const carFuels = allCarFuels.filter(counts);
 
@@ -2818,6 +2883,8 @@ function collectReport(car, fuels, maints, from, to) {
   // diz quantos km foram a trabalho, então não calcula (null) em vez de inventar.
   const byOdo = [...allCarFuels].sort((a, b) => a.odometer - b.odometer);
   const inPeriod = byOdo.filter((f) => inRange(f.date));
+  // Com abastecimento pessoal no período, parte dos km não foi a trabalho: não calcula.
+  const allWork = workCar && !inPeriod.some((f) => !counts(f));
   let km = allWork ? 0 : null;
   if (allWork && inPeriod.length) {
     const before = byOdo.filter((f) => f.date < from);
@@ -2832,7 +2899,12 @@ function collectReport(car, fuels, maints, from, to) {
     total: Math.round((fuelTotal + maintTotal) * 100) / 100,
     liters: fuelRows.reduce((s, r) => s + r.liters, 0),
     km,
-    partial: !allWork,
+    // "Só despesas marcadas": veículo pessoal, ou de trabalho com algo desmarcado no período
+    partial:
+      !workCar ||
+      allCarFuels.some((f) => inRange(f.date) && !counts(f)) ||
+      maints.some((m) => m.carId === car.id && m.resolved && inRange(m.doneDate) && !counts(m)),
+    workCar,
     fuelCount: fuelRows.length,
     maintCount: maintRows.length,
     missingFuel: fuelRows.filter((r) => r.value === null).length,
@@ -2910,7 +2982,7 @@ const Report = (() => {
 
   // Veículos de trabalho + pessoais que tenham alguma despesa marcada como "Trabalho"
   const workCars = () => {
-    const flagged = new Set([...DB.getFuels(), ...DB.getMaints()].filter((r) => r.work).map((r) => r.carId));
+    const flagged = new Set([...DB.getFuels(), ...DB.getMaints()].filter((r) => r.work === true).map((r) => r.carId));
     return DB.getCars().filter((c) => c.usage === "trabalho" || flagged.has(c.id));
   };
 
@@ -3006,7 +3078,9 @@ const Report = (() => {
     $("reportTotal").textContent = fmtMoney(data.total);
     $("reportTotalSub").textContent =
       data.km === null
-        ? "km de trabalho não calculados neste veículo"
+        ? data.workCar
+          ? "km não calculados: há abastecimento pessoal no período"
+          : "km de trabalho não calculados neste veículo"
         : `${data.km.toLocaleString("pt-BR")} km rodados no período`;
 
     const missing = data.missingFuel + data.missingMaint;
@@ -3029,6 +3103,8 @@ const Report = (() => {
     $("btnReportPrint").disabled = none;
 
     $("reportGenerated").textContent = `Gerado em ${fmtDate(today())} pelo AutoGest.`;
+    // Celular: já baixa o gerador de PDF, para o toque em "Salvar PDF" abrir o compartilhar na hora
+    if (!none && useMobileOutput()) loadPdfLib().catch(() => {});
   }
 
   function fileSlug() {
@@ -3041,22 +3117,243 @@ const Report = (() => {
     return `prestacao-de-contas_${name || "veiculo"}_${current.period.slug}`;
   }
 
-  function exportCsv() {
-    if (!current || !current.data.rows.length) return;
-    const blob = new Blob([reportToCsv(current.data)], { type: "text/csv;charset=utf-8" });
+  /* ── Entregar um arquivo ──────────────────────────────
+     No celular (sobretudo no app instalado) "baixar" e "imprimir" falham calados.
+     A folha de compartilhamento funciona: Salvar em Arquivos, WhatsApp, e-mail, Imprimir.
+     Sem ela (computador), baixa o arquivo. */
+  function downloadBlob(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${fileSlug()}.csv`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast("Planilha baixada!");
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  async function deliverFile(blob, name, doneMsg) {
+    const file = typeof File === "function" ? new File([blob], name, { type: blob.type }) : null;
+    const canShare = !!(file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+    if (canShare && useMobileOutput()) {
+      try {
+        await navigator.share({ files: [file], title: name });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return; // a pessoa fechou a folha
+        // O celular só abre a folha logo após um toque. Se o arquivo demorou, pede outro.
+        showToast("Arquivo pronto.", "info", 10000, {
+          label: "Compartilhar",
+          onClick: () => navigator.share({ files: [file], title: name }).catch(() => downloadBlob(blob, name)),
+        });
+        return;
+      }
+    }
+    downloadBlob(blob, name);
+    showToast(doneMsg);
+  }
+
+  // Celular/tablet ou app instalado: PDF gerado aqui + compartilhar, em vez de window.print()
+  function useMobileOutput() {
+    const standalone =
+      window.navigator.standalone === true ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches;
+    return standalone || window.matchMedia("(pointer: coarse)").matches;
+  }
+
+  /* ── PDF no próprio aparelho (jsPDF, hospedado em /vendor, baixado só no 1º uso) ── */
+  const PDF_LIB = "/vendor/jspdf/v3.0.4/jspdf.umd.min.js";
+  let pdfLibPromise = null;
+  function loadPdfLib() {
+    if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+    if (!pdfLibPromise) {
+      pdfLibPromise = new Promise((resolve, reject) => {
+        const el = document.createElement("script");
+        el.src = PDF_LIB;
+        el.async = true;
+        el.onload = () => (window.jspdf ? resolve(window.jspdf.jsPDF) : reject(new Error("pdf")));
+        el.onerror = () => {
+          pdfLibPromise = null;
+          el.remove();
+          reject(new Error("pdf"));
+        };
+        document.head.appendChild(el);
+      });
+    }
+    return pdfLibPromise;
+  }
+
+  // As fontes padrão do PDF só têm Latin-1: troca espaços finos e caracteres fora dele
+  const pdfText = (t) =>
+    String(t ?? "")
+      .replace(/[\u2009\u202F\u00A0]/g, " ")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/\u2026/g, "...")
+      .replace(/[^\x00-\xFF\u2014\u2013\u20AC]/gu, "");
+
+  /** Monta o PDF a partir do relatório já calculado e dos textos da tela. Retorna um Blob. */
+  function buildPdf(JsPDF) {
+    const { data } = current;
+    const doc = new JsPDF({ unit: "mm", format: "a4" });
+    const W = 210, H = 297, M = 16, inner = W - M * 2;
+    const ink = [17, 17, 17], soft = [90, 94, 100], rule = [200, 204, 210];
+    let y = M;
+    const text = (t, x, yy, opt = {}) => doc.text(pdfText(t), x, yy, opt);
+    const setFont = (size, style = "normal", color = ink) => {
+      doc.setFont("helvetica", style);
+      doc.setFontSize(size);
+      doc.setTextColor(...color);
+    };
+    const line = (yy, c = rule, w = 0.2) => {
+      doc.setDrawColor(...c);
+      doc.setLineWidth(w);
+      doc.line(M, yy, W - M, yy);
+    };
+
+    // Cabeçalho
+    setFont(20, "bold");
+    text($("reportDocTitle").textContent, M, y + 6);
+    y += 12;
+    setFont(10, "normal", soft);
+    const metaLines = doc.splitTextToSize(pdfText($("reportDocMeta").textContent), inner);
+    doc.text(metaLines, M, y);
+    y += metaLines.length * 4.6;
+    if (!$("reportDocId").hidden) {
+      text($("reportDocId").textContent, M, y);
+      y += 4.6;
+    }
+    y += 3;
+    line(y, ink, 0.4);
+    y += 8;
+
+    // Resumo em três colunas
+    const cols = [
+      ["Combustível", $("reportFuelTotal").textContent, $("reportFuelSub").textContent, false],
+      ["Manutenção", $("reportMaintTotal").textContent, $("reportMaintSub").textContent, false],
+      ["Total a reembolsar", $("reportTotal").textContent, $("reportTotalSub").textContent, true],
+    ];
+    const cw = inner / 3;
+    let tallest = 0;
+    cols.forEach(([label, value, sub, strong], i) => {
+      const x = M + i * cw;
+      setFont(9, "normal", soft);
+      text(label, x, y);
+      setFont(strong ? 16 : 14, "bold");
+      text(value, x, y + 7);
+      setFont(8.5, "normal", soft);
+      const subLines = doc.splitTextToSize(pdfText(sub), cw - 4);
+      doc.text(subLines, x, y + 12);
+      tallest = Math.max(tallest, 12 + subLines.length * 3.8);
+    });
+    y += tallest + 2;
+    if (!$("reportWarning").hidden) {
+      setFont(9, "italic", soft);
+      const wl = doc.splitTextToSize(pdfText($("reportWarning").textContent), inner);
+      doc.text(wl, M, y + 2);
+      y += wl.length * 4.2 + 2;
+    }
+    y += 6;
+
+    // Tabela de lançamentos
+    const C = [
+      { h: "Data", w: 22 },
+      { h: "Tipo", w: 28 },
+      { h: "Descrição", w: 0 },
+      { h: "KM", w: 20, right: true },
+      { h: "Litros", w: 20, right: true },
+      { h: "Valor", w: 26, right: true },
+    ];
+    C[2].w = inner - C.reduce((t, c) => t + c.w, 0);
+    let cx = M;
+    C.forEach((c) => {
+      c.x = cx;
+      cx += c.w;
+    });
+    const header = () => {
+      setFont(8.5, "bold", soft);
+      C.forEach((c) => text(c.h, c.right ? c.x + c.w : c.x, y, c.right ? { align: "right" } : {}));
+      y += 2.5;
+      line(y, ink, 0.3);
+      y += 5;
+    };
+    header();
+    data.rows.forEach((r) => {
+      setFont(9.5);
+      const desc = doc.splitTextToSize(pdfText(r.description || "—"), C[2].w - 3);
+      const h = Math.max(1, desc.length) * 4.4 + 2.6;
+      if (y + h > H - M - 14) {
+        doc.addPage();
+        y = M + 4;
+        header();
+        setFont(9.5);
+      }
+      const vals = [
+        fmtDate(r.date),
+        r.label,
+        null,
+        r.km === null ? "—" : r.km.toLocaleString("pt-BR"),
+        r.liters === null ? "—" : `${fmt(r.liters, 2)} L`,
+        r.value === null ? "não informado" : fmtMoney(r.value),
+      ];
+      vals.forEach((v, i) => {
+        const c = C[i];
+        if (i === 2) doc.text(desc, c.x, y);
+        else text(v, c.right ? c.x + c.w : c.x, y, c.right ? { align: "right" } : {});
+      });
+      y += h - 2.6;
+      line(y);
+      y += 4.8;
+    });
+    // Total
+    if (y + 10 > H - M - 14) {
+      doc.addPage();
+      y = M + 4;
+    }
+    line(y - 4.8, ink, 0.4);
+    setFont(10.5, "bold");
+    text("Total", M, y + 1);
+    text($("reportFootTotal").textContent, W - M, y + 1, { align: "right" });
+
+    // Rodapé em todas as páginas
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      setFont(8, "normal", soft);
+      text($("reportGenerated").textContent, M, H - 10);
+      if (pages > 1) text(`Página ${i} de ${pages}`, W - M, H - 10, { align: "right" });
+    }
+    doc.setProperties({ title: fileSlug(), creator: "AutoGest" });
+    return doc.output("blob");
+  }
+
+  async function savePdf() {
+    const btn = $("btnReportPrint");
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Gerando PDF…";
+    try {
+      const JsPDF = await loadPdfLib();
+      const blob = buildPdf(JsPDF);
+      await deliverFile(blob, `${fileSlug()}.pdf`, "PDF baixado!");
+    } catch {
+      showToast("Não foi possível gerar o PDF. Verifique a conexão no primeiro uso e tente de novo.", "error");
+    } finally {
+      btn.textContent = label;
+      btn.disabled = !current || !current.data.rows.length;
+    }
+  }
+
+  function exportCsv() {
+    if (!current || !current.data.rows.length) return;
+    const blob = new Blob([reportToCsv(current.data)], { type: "text/csv" });
+    deliverFile(blob, `${fileSlug()}.csv`, "Planilha baixada!");
   }
 
   function print() {
     if (!current || !current.data.rows.length) return;
+    // No celular e no app instalado window.print() não faz nada: gera o PDF aqui
+    if (useMobileOutput()) return savePdf();
     // O título vira o nome sugerido do PDF no "Salvar como PDF"
     const prevTitle = document.title;
     document.title = fileSlug();
@@ -3102,6 +3399,12 @@ const Report = (() => {
     );
     $("btnReportCsv").addEventListener("click", exportCsv);
     $("btnReportPrint").addEventListener("click", print);
+    // No celular o botão gera e compartilha o PDF; a biblioteca já vem antes do toque,
+    // para a folha de compartilhamento abrir sem perder o "toque" que a autorizou.
+    if (useMobileOutput()) {
+      $("btnReportPrint").textContent = "Salvar PDF";
+      $("btnReportCsv").textContent = "Planilha";
+    }
   }
 
   return { init, render };
@@ -3183,6 +3486,7 @@ const Backup = (() => {
       price: num(f.price, { max: 1000, optional: true }),
       station: str(f.station, 60),
       work: f.work === true,
+      personal: f.personal === true,
     };
     const createdAt = ts(f.createdAt);
     if (createdAt !== null) fuel.createdAt = createdAt;
@@ -3198,6 +3502,7 @@ const Backup = (() => {
       notes: str(m.notes, 500),
       resolved: m.resolved === true,
       work: m.work === true,
+      personal: m.personal === true,
       cost: num(m.cost, { max: 1e6, optional: true }),
       doneDate: m.doneDate === undefined || m.doneDate === null ? null : date(m.doneDate),
     };

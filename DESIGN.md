@@ -197,7 +197,8 @@ Cantos de 8px (controles), 12px (cartões pequenos, toasts) e 16px (folhas). Pí
 
 ### Chips
 - **Selo:** pílula neutra com fio, 0.75rem em caixa baixa ("km/l", "6 meses até ago/25").
-- **Etiqueta de alternar (chip-btn):** pílula com fio que liga e desliga (`aria-pressed`): "Trabalho" nas linhas de veículo pessoal, "Veículo de trabalho" no cartão do carro. Ligada usa o marca-texto. Também serve de atalho ("Repetir o último" posto e preço no abastecimento).
+- **Marca "Trabalho" (work-toggle):** pílula com uma caixinha de marcar (`aria-pressed`) em toda linha de abastecimento e de manutenção. Ligada: caixinha no azul forte com o visto e fundo no marca-texto a 12%; o valor da linha passa para o marca-texto. 32px de altura (40px no celular).
+- **Etiqueta de alternar (chip-btn):** pílula com fio que liga e desliga (`aria-pressed`): "Veículo de trabalho" no cartão do carro. Ligada usa o marca-texto. Também serve de atalho ("Repetir o último" posto e preço no abastecimento).
 - **Etiqueta:** pílula neutra ("FLEX"); a etiqueta "Trabalho" usa o marca-texto.
 
 ### Cards / Containers
